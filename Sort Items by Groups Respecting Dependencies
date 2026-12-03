@@ -1,0 +1,101 @@
+#include <queue>
+#include <unordered_set>
+#include <vector>
+
+using namespace std;
+
+class Solution {
+public:
+    vector<int> sortItems(int n, int m, vector<int>& group, vector<vector<int>>& beforeItems) {
+        // Assign unique group IDs to ungrouped items (-1)
+        int nextGroup = m;
+        for (int i = 0; i < n; ++i) {
+            if (group[i] == -1) {
+                group[i] = nextGroup++;
+            }
+        }
+
+        int totalGroups = nextGroup;
+
+        // Item-level graph (Kahn's algorithm)
+        vector<vector<int>> itemAdj(n);
+        vector<int> itemIndegree(n, 0);
+
+        // Group-level graph (Kahn's algorithm)
+        vector<unordered_set<int>> groupAdjSet(totalGroups);
+        vector<int> groupIndegree(totalGroups, 0);
+
+        for (int curr = 0; curr < n; ++curr) {
+            int currGrp = group[curr];
+            for (int prev : beforeItems[curr]) {
+                // prev must come before curr
+                itemAdj[prev].push_back(curr);
+                itemIndegree[curr]++;
+
+                // Group edge only when groups differ
+                int prevGrp = group[prev];
+                if (prevGrp != currGrp && groupAdjSet[prevGrp].insert(currGrp).second) {
+                    groupIndegree[currGrp]++;
+                }
+            }
+        }
+
+        auto topoSort = [](int numNodes, const vector<vector<int>>& adj, vector<int> indegree) -> vector<int> {
+            queue<int> q;
+            for (int i = 0; i < numNodes; ++i) {
+                if (indegree[i] == 0) {
+                    q.push(i);
+                }
+            }
+
+            vector<int> order;
+            order.reserve(numNodes);
+
+            while (!q.empty()) {
+                int node = q.front();
+                q.pop();
+                order.push_back(node);
+
+                for (int nxt : adj[node]) {
+                    if (--indegree[nxt] == 0) {
+                        q.push(nxt);
+                    }
+                }
+            }
+
+            return static_cast<int>(order.size()) == numNodes ? order : vector<int>{};
+        };
+
+        vector<int> sortedItems = topoSort(n, itemAdj, itemIndegree);
+        if (sortedItems.empty()) {
+            return {};
+        }
+
+        vector<vector<int>> groupAdj(totalGroups);
+        for (int g = 0; g < totalGroups; ++g) {
+            groupAdj[g].assign(groupAdjSet[g].begin(), groupAdjSet[g].end());
+        }
+
+        vector<int> sortedGroups = topoSort(totalGroups, groupAdj, groupIndegree);
+        if (sortedGroups.empty()) {
+            return {};
+        }
+
+        // Group sorted items by their group ID
+        vector<vector<int>> groupedItems(totalGroups);
+        for (int item : sortedItems) {
+            groupedItems[group[item]].push_back(item);
+        }
+
+        // Assemble final order following sorted groups
+        vector<int> result;
+        result.reserve(n);
+        for (int grp : sortedGroups) {
+            for (int item : groupedItems[grp]) {
+                result.push_back(item);
+            }
+        }
+
+        return result;
+    }
+};
